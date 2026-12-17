@@ -1,210 +1,108 @@
-from django.shortcuts import render, get_object_or_404, redirect
-from django.http import HttpResponse
-from newapp.forms import BookingForm, OrderForm
-from newapp.models import Menu, Order
-from django.template import loader
-from .cart import Cart
-from django.http import JsonResponse
+from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib.auth.decorators import permission_required
+from django.core.paginator import Paginator
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
-from django.contrib import messages
-import json
 
-# Create your views here.
+from .cart import Cart
+from .forms import BookingForm, OrderForm
+from .models import Menu, Order
+from .serializers import AddItemSerializer, CheckoutSerializer
+
+
 def home(request):
-    featured_items = Menu.objects.filter(is_featured=True)[:6]
-    return render(request, 'index.html', {'featured_items': featured_items})
+    featured = Menu.objects.filter(is_featured=True).order_by('id')[:6]
+    return render(request, 'index.html', {'featured_items': featured})
+
 
 def about(request):
     return render(request, 'about.html')
 
-# This view shows the reservation form for booking
-def form_view(request):
-    reservation_successful = False
-    form = BookingForm()
-    if request.method == 'POST':
-        form = BookingForm(request.POST)
-        if form.is_valid():
-            form.save()
-            reservation_successful = True
-    else:
-        form = BookingForm()
 
-    context = {"form" : form, "reservation_successful" : reservation_successful}
-    return render(request, "reservation.html", context)
+def form_view(request):
+    form = BookingForm(request.POST if request.method == 'POST' else None)
+    success = form.is_valid()
+    if success:
+        form.save()
+    return render(request, 'reservation.html', {'form': form, 'reservation_successful': success})
+
 
 def kitchen(request):
-    menu = Menu.objects.all().values()
-    template = loader.get_template('kitchen.html')
-    context = {'menu' : menu}
+    pages = Paginator(Menu.objects.order_by('id'), 10)
+    return render(request, 'kitchen.html', {'menu': pages.get_page(request.GET.get('page'))})
 
-    return HttpResponse(template.render(context, request))
 
 def menu_details(request, item_id):
-    menu_item = get_object_or_404(Menu, id=item_id)
-    order_success = False
-
+    item = get_object_or_404(Menu, pk=item_id)
     if request.method == 'POST':
-        form = OrderForm(request.POST)
-        if form.is_valid():
-            order = form.save(commit=False)
-            order.menu_item = menu_item
-            order.save()
-            order_success = True
-    else:
-        form = OrderForm()
+        return place_order(request, item_id)
+    return render(request, 'menu_details.html', {'menu_item': item})
 
-    return render(request, 'menu_details.html', {
-        'menu_item': menu_item,
-        'form': form,
-        'order_success': order_success
-    })
 
 def place_order(request, item_id):
-    menu_item = get_object_or_404(Menu, id=item_id)
-    if request.method == "POST":
+    item = get_object_or_404(Menu, pk=item_id, price__isnull=False)
+    if request.method == 'POST':
         form = OrderForm(request.POST)
-        if form.is_valid():
+        if form.is_valid() and form.cleaned_data['quantity'] > 0:
             order = form.save(commit=False)
-            order.menu_item = menu_item
+            order.menu_item = item
+            order.fulfilled = False
             order.save()
             return redirect('order_success')
-    else:
-        form = OrderForm()
-    return render(request, 'order_page.html', {'form': form})
+    return redirect('menu_details', item_id=item_id)
+
 
 def order_success(request):
     return render(request, 'order_success.html')
 
+
 def view_cart(request):
-    cart = request.session.get('cart', {})
-
-    # ✅ Clean up old malformed cart data
-    for k, v in cart.items():
-        if isinstance(v, int):
-            cart[k] = {'quantity': v}
-    request.session['cart'] = cart
-    request.session.modified = True
-
-    cart_instance = Cart(request)
-    cart_items = cart_instance.items()
-
-    # ✅ Calculate the grand total from all cart items
-    grand_total = sum(item['subtotal'] for item in cart_items)
-
+    items = Cart(request).items()
     return render(request, 'cart.html', {
-        'cart_items': cart_items,
-        'grand_total': grand_total,
+        'cart_items': items, 'grand_total': sum(item['subtotal'] for item in items),
     })
 
-def add_to_cart(request, item_id):
-    cart = request.session.get('cart', {})
-    item_id = str(item_id)
-
-    # Get quantity from POST, fallback to 1
-    try:
-        quantity = int(request.POST.get('quantity', 1))
-    except (TypeError, ValueError):
-        quantity = 1
-
-    # Ensure quantity is at least 1
-    quantity = max(quantity, 1)
-
-    order_notes = request.POST.get('order_notes', '').strip()
-
-    # If item exists, add to its quantity
-    if item_id in cart:
-        if isinstance(cart[item_id], dict):
-            cart[item_id]['quantity'] += quantity
-
-            if order_notes:
-                cart[item_id]['order_notes'] = order_notes
-        else:
-            cart[item_id] = {'quantity': cart[item_id] + quantity, 'order_notes': order_notes}
-    else:
-        cart[item_id] = {'quantity': quantity, 'order_notes': order_notes}
-
-    request.session['cart'] = cart
-    request.session.modified = True
-    return redirect('view_cart')
-
-def remove_from_cart(request, item_id):
-    cart = Cart(request)
-    cart.remove(item_id)
-    return redirect('view_cart')
 
 @require_POST
-def update_quantity(request, item_id):
-    cart = Cart(request)
-    item_id = str(item_id)
-    data = json.loads(request.body)
-    action = data.get('action')
+def add_to_cart(request, item_id):
+    get_object_or_404(Menu, pk=item_id, price__isnull=False)
+    data = AddItemSerializer(data=request.POST)
+    if not data.is_valid():
+        return redirect('menu_details', item_id=item_id)
+    Cart(request).add(item_id, **data.validated_data)
+    return redirect('view_cart')
 
-    if item_id not in cart.cart:
-        return JsonResponse({'error': 'Item not in cart'}, status=400)
 
-    if action == 'increase':
-        cart.cart[item_id]['quantity'] += 1
-    elif action == 'decrease':
-        cart.cart[item_id]['quantity'] = max(1, cart.cart[item_id]['quantity'] - 1)
-    else:
-        return JsonResponse({'error': 'Invalid action'}, status=400)
+@require_POST
+def remove_from_cart(request, item_id):
+    Cart(request).remove(item_id)
+    return redirect('view_cart')
 
-    cart.save()
 
-    from .models import Menu
-    item = Menu.objects.get(id=item_id)
-    quantity = cart.cart[item_id]['quantity']
-    subtotal = quantity * item.price
-
-    return JsonResponse({'quantity': quantity, 'subtotal': f"{subtotal:.2f}"})
-
-def checkout(request):
-    cart = Cart(request)
-    print("🧺 CART CONTENT @checkout:", cart)
-    cart_items = cart.items()
-    total = sum(item['subtotal'] for item in cart_items)
-    
+def checkout(request, errors=None):
+    items = Cart(request).items()
     return render(request, 'checkout.html', {
-        'cart_items': cart_items,
-        'total': total
+        'cart_items': items, 'total': sum(item['subtotal'] for item in items),
+        'errors': errors,
     })
 
+
+@require_POST
 def submit_order(request):
-    print("🛎️ submit_order view was called")  # Should always print
-    cart = request.session.get('cart', {})
-    if not cart:
-        print("⚠️ Cart is empty at submit_order.")
+    cart = Cart(request)
+    items = cart.items()
+    if not items:
         return redirect('view_cart')
+    data = CheckoutSerializer(data=request.POST)
+    if not data.is_valid():
+        return checkout(request, data.errors)
+    cart.place_orders(items, **data.validated_data)
+    return redirect('order_success')
 
-    if request.method == 'POST':
-        customer_name = request.POST.get('customer_name')
-        customer_email = request.POST.get('customer_email')
-        order_notes = request.POST.get('order_notes', '')
 
-        for item_id, item in cart.items():
-            menu_item = get_object_or_404(Menu, id=int(item_id))  # ✅ Cast item_id to int
-            dynamic_note_key = f"notes_{item_id}"
-            order_notes = request.POST.get(dynamic_note_key, item.get('order_notes', ''))
-
-            Order.objects.create(
-                menu_item=menu_item,
-                customer_name=customer_name,
-                customer_email=customer_email,
-                quantity=item['quantity'],
-                order_notes=order_notes,
-                fulfilled=False,
-            )
-
-        # ✅ Clear cart after order
-        if 'cart' in request.session:
-            del request.session['cart']
-            request.session.modified = True
-            print("✅ Cart cleared successfully")
-        else:
-            print("⚠️ Cart key not found in session")
-
-        return render(request, 'order_success.html', {
-            'customer_name': customer_name
-        })
-
-    return redirect('checkout')
+@staff_member_required
+@permission_required('newapp.view_order', raise_exception=True)
+def print_tickets(request):
+    ids = [i for i in request.GET.get('ids', '').split(',') if i.isdecimal() and len(i) <= 18]
+    orders = Order.objects.filter(id__in=ids).select_related('menu_item')
+    return render(request, 'order_ticket.html', {'orders': orders})

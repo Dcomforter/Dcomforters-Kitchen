@@ -11,72 +11,24 @@ Dcomforters' Kitchen is a dynamic web application built with Django, offering a 
 - **Menu Exploration:** Discover a variety of menus served by the restaurant.
 - **Table Reservation:** Reserve a table for you and your family, and enjoy special offers.
 
-## Installation
+## Run locally
 
-1. Clone the repository:
+Use a separate virtual environment. The compatibility build was tested on Python 3.8.20 with Django 4.2.30. Plan a supported runtime upgrade before long-term public use.
 
-    ```bash
-    git clone https://github.com/Dcomforter/Dcomforters-Kitchen.git
-    ```
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
+export DJANGO_DEBUG=1
+cd secondproject
+python manage.py migrate
+python manage.py test
+python manage.py runserver
+```
 
-2. Navigate to the project directory:
+A fresh database starts empty. Use `python manage.py createsuperuser` and sign in to /admin/ to add dishes, set featured items, and print selected orders. Users printing tickets need staff status and permission to view orders.
 
-    ```bash
-    cd 'Dcomforters Kitchen'/secondproject
-    ```
+## PythonAnywhere release
 
-3. Install dependencies in the following order.
-
-    ```bash
-    pip install django
-    ```
-
-     ```bash
-    pip install django-countries
-    ```
-
-     ```bash
-    pip install whitenoise
-    ```
-
-4. Apply database migrations:
-
-    ```bash
-    python manage.py makemigration
-    ```
-
-    ```bash
-    python manage.py migrate
-    ```
-
-5. Start the development server:
-
-    ```bash
-    python manage.py runserver
-    ```
-
-6. Visit `http://127.0.0.1:8000/` in your browser to access Dcomforters' Kitchen.
-
-## Admin Usage
-
-- **Create Admin User:** Create an admin user at the console, 
-    ```bash
-    python manage.py createsupersuser
-    ```
-    visit the link below to log in to the admin page with the credentials created above.
-    ```bash
-    http://127.0.0.1:8000/admin
-    ```
-- **Add Users and Groups:** Create groups, add roles to groups, create users and add users to groups.
-- **Create and Manage Reservations:** Create or manage existing resersations as an admin user.
-
-## Technologies Used
-
-- **Django:** A high-level web framework for Python.
-- **SQLite:** Lightweight and easy-to-use database for development.
-- **Bootstrap:** Front-end framework for responsive and modern design.
-- **Pipenv:** Dependency management tool for Python projects.
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+Read [the cutover checklist](PYTHONANYWHERE.md) before updating a live installation. Keep database files, uploaded media, generated static files and secrets outside version control.

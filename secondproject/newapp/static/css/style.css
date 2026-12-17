@@ -2173,3 +2173,5 @@ section:has(.page-hero) {
   font-size: 0.9rem;
   margin-top: 0.5rem;
 }
+.menu-pages { display: flex; justify-content: center; align-items: center; gap: 1rem; margin: 2rem auto; }
+.menu-pages a { color: inherit; text-decoration: underline; }
