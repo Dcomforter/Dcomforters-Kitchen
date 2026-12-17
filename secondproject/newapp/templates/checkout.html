@@ -14,6 +14,7 @@
     {% if cart_items %}
     <form method="post" action="{% url 'submit_order' %}">
       {% csrf_token %}
+      {% if errors %}<p role="alert">Please check your name and email address.</p>{% endif %}
 
       <div class="checkout-grid">
 

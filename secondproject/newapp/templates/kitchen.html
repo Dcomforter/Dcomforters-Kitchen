@@ -28,6 +28,13 @@
     {% endfor %}
   </div>
 
+  {% if menu.has_other_pages %}
+    <nav class="menu-pages" aria-label="Menu pages">
+      {% if menu.has_previous %}<a href="?page={{ menu.previous_page_number }}">← Previous</a>{% endif %}
+      <span>Page {{ menu.number }} of {{ menu.paginator.num_pages }}</span>
+      {% if menu.has_next %}<a href="?page={{ menu.next_page_number }}">Next →</a>{% endif %}
+    </nav>
+  {% endif %}
   <!-- CTA Strip -->
   <div class="kitchen-cta">
     <p>Ready to dine? Reserve your table and experience the flavours of Nigeria in Florida.</p>

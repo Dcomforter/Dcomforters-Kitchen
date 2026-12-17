@@ -32,7 +32,10 @@
               $<span class="item-total">{{ item.subtotal }}</span>
             </div>
 
-            <a href="{% url 'remove_from_cart' item.menu_item.id %}" class="cart-remove" aria-label="Remove item">✕</a>
+            <form method="post" action="{% url 'remove_from_cart' item.menu_item.id %}">
+              {% csrf_token %}
+              <button type="submit" class="cart-remove" aria-label="Remove item">✕</button>
+            </form>
           </div>
         {% endfor %}
       </div>
@@ -75,8 +78,8 @@ document.addEventListener('DOMContentLoaded', function () {
       const itemId = this.dataset.id;
       const action = this.classList.contains('increase-qty') ? 'increase' : 'decrease';
 
-      fetch(`/cart/update_quantity/${itemId}/`, {
-        method: 'POST',
+      fetch(`/api/cart/items/${itemId}/`, {
+        method: 'PATCH',
         headers: {
           'X-CSRFToken': csrftoken,
           'Content-Type': 'application/json'
