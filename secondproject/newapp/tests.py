@@ -1,9 +1,16 @@
 import json
 
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 from .models import Booking, Menu, Order
 from django_countries.fields import Country
+
+class HTTPSClient(Client):
+    def request(self, **request):
+        request['wsgi.url_scheme'] = 'https'
+        request['SERVER_PORT'] = '443'
+        return super().request(**request)
+
 
 class BookingModelTest(TestCase):
 
@@ -61,6 +68,7 @@ class MenuModelTest(TestCase):
 
 
 class MenuAPITest(TestCase):
+    client_class = HTTPSClient
 
     def setUp(self):
         self.menu_item = Menu.objects.create(
@@ -97,6 +105,7 @@ class MenuAPITest(TestCase):
 
 
 class CartAPITest(TestCase):
+    client_class = HTTPSClient
 
     def setUp(self):
         self.menu_item = Menu.objects.create(
@@ -151,6 +160,7 @@ class CartAPITest(TestCase):
 
 
 class StorefrontTests(TestCase):
+    client_class = HTTPSClient
     def setUp(self):
         self.dish = Menu.objects.create(food_name='Jollof Rice', cuisine='Nigerian',
                                         price='12.50', is_featured=True)
@@ -174,10 +184,9 @@ class StorefrontTests(TestCase):
         self.assertEqual(Booking.objects.count(), 1)
 
     def test_checkout_with_csrf_and_notes(self):
-        from django.test import Client
-        browser = Client(enforce_csrf_checks=True)
+        browser = HTTPSClient(enforce_csrf_checks=True)
         browser.get('/kitchen/menu_details/1/')
-        headers = {'HTTP_X_CSRFTOKEN': browser.cookies['csrftoken'].value}
+        headers = {'HTTP_ORIGIN': 'https://testserver', 'HTTP_X_CSRFTOKEN': browser.cookies['csrftoken'].value}
         self.assertEqual(browser.patch('/api/cart/items/1/', {}, content_type='application/json').status_code, 403)
         browser.post('/cart/add/1/', {'quantity': 2, 'order_notes': 'No onions'}, **headers)
         self.assertContains(browser.get('/cart/'), '25.00')

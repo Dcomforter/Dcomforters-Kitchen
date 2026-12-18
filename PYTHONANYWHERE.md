@@ -47,3 +47,14 @@ application = get_wsgi_application()
 Select the matching new virtual environment in the Web tab. WhiteNoise serves collected /static/ assets. Map /media/ only to the public uploads directory after checking its contents. Reload and check the homepage, photos, menu, cart, reservation form, admin and error log. Resume writes when verified.
 
 To roll back, restore the saved WSGI configuration, paths, mappings and old environment, then reload. Keep the current database for a code-only rollback. Reconcile any newer orders before considering a database restore. Do not delete the old checkout while it holds live data.
+
+## HTTPS rollout
+
+Keep DJANGO_DEBUG unset on PythonAnywhere. Both session and CSRF cookies require HTTPS. Set environment variables before importing Django in WSGI and use the same values for console checks.
+
+1. Enable Force HTTPS on the Web tab to cover platform-served media as well as Django pages. Verify HTTP redirects to the same HTTPS path and an HTTPS request succeeds without a loop.
+2. For the first cutover set DJANGO_HSTS_SECONDS=0 until HTTPS works end to end. The default Django redirect is enabled. If the platform already enforces HTTPS and Django causes a redirect loop, set DJANGO_SSL_REDIRECT=0 only after verifying platform enforcement. Do not trust arbitrary forwarded headers.
+3. After verification, remove the HSTS override and reload. Confirm Strict-Transport-Security has max-age=300 on HTTPS. Subdomains and preload stay disabled intentionally. Django may report W005 and W021. A zero duration omits the header, so previously cached policies remain until expiry.
+4. Run python manage.py check --deploy. Expect W004 while HSTS is disabled and W008 when relying on platform redirects alone. Confirm administrator sign-in, cart updates and reservations over HTTPS.
+
+For local HTTP only, set DJANGO_DEBUG=1. This disables secure-only cookies, redirects and HSTS in development.
