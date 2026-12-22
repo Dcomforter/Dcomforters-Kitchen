@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, ci/initial-activation]
 
 permissions:
   contents: read
@@ -17,6 +17,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Install production Python and dependencies
         run: |
@@ -48,3 +49,51 @@ jobs:
       - name: Run Django tests
         working-directory: secondproject
         run: python manage.py test --noinput
+
+      - name: Exercise activation and rollback
+        run: python -m unittest discover -s scripts/deployment
+
+      - name: Build deployment package
+        if: github.event_name == 'push'
+        run: python scripts/deployment/package_release.py "$RUNNER_TEMP/release.zip"
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: release
+          path: ${{ runner.temp }}/release.zip
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  deploy:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/initial-activation')
+    needs: django
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: kitchen-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: ${{ runner.temp }}
+      - name: Reject stale releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$GITHUB_REF" == refs/heads/ci/initial-activation ]]; then
+            git diff --exit-code --quiet "$head" HEAD -- requirements.txt secondproject
+          else
+            test "$head" = "$GITHUB_SHA"
+          fi
+      - name: Activate release and verify live responses
+        env:
+          PA_TOKEN: ${{ secrets.PYTHONANYWHERE_API_TOKEN }}
+        run: python3 scripts/deployment/deploy.py "$RUNNER_TEMP/release.zip"
