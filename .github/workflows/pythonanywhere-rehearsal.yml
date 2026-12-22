@@ -3,10 +3,7 @@ name: PythonAnywhere upload rehearsal
 on:
   workflow_dispatch:
   push:
-    branches: [ci/pythonanywhere-rehearsal]
-    paths:
-      - .github/workflows/pythonanywhere-rehearsal.yml
-      - scripts/rehearse-upload.sh
+    branches: [ci/run-pythonanywhere-rehearsal]
 
 permissions:
   contents: read
