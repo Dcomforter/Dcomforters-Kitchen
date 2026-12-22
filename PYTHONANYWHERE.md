@@ -1,4 +1,30 @@
-# PythonAnywhere release checklist
+# PythonAnywhere deployment and recovery
+
+## Automatic code releases
+
+Every push to `main`, including a merged pull request, can update production. Review workflow and deployment script changes as carefully as application code. Pull requests build and test the package without uploading to PythonAnywhere. Only trusted pushes to `main` should have access to `PYTHONANYWHERE_API_TOKEN`.
+
+Django CI builds a ZIP of tracked Python and HTML files plus collected static assets. A separate serialized job checks that the commit is still the tip of `main`, verifies the existing site, uploads the archive and checks the downloaded bytes. It updates the private selector, requests a reload, then verifies the homepage, menu, reservation form and stylesheet over HTTPS. Each must return 200, a nonempty body and the expected `X-Kitchen-Release` commit. The single worker may briefly interrupt requests during reload.
+
+The original WSGI file was backed up under `~/.kitchen-deploy/original-wsgi.txt` during initialization. The installed loader reads `~/.kitchen-deploy/active.json` at startup and verifies the archive before extracting it to a new directory named for the commit. It keeps the prior release when activating the next one. The workflow removes the uploaded ZIP after use. The old `~/kitchen-release` directory, live data, virtualenv and secrets remain separate.
+
+Check disk usage on the dashboard regularly and before staging larger releases. The API does not report remaining quota. Allow for two extracted releases, a temporary ZIP and growth of live data. The build caps expanded size at 32 MiB and compressed size at 24 MiB. The free application still needs periodic renewal.
+
+## Changes requiring manual coordination
+
+The package check compares dependencies, models, migrations and Django settings with production baseline `52548f7`. It blocks changes until a maintainer validates and provisions the corresponding environment or schema and updates the baseline in `scripts/deployment/package_release.py` as part of the reviewed cutover. The workflow never runs migrations against production. Changing the loader also requires a coordinated WSGI update because the deployer checks the installed file byte for byte. Keep the WSGI backup private.
+
+## Recovery
+
+A failed activation attempts to restore the earlier selector and reload. Initial setup restores the original WSGI instead. Check the deployment job for confirmation. Interrupted runners, API outages and failed rollback requests may require manual recovery.
+
+1. Pause new pushes. In the PythonAnywhere console, check `~/.kitchen-deploy/active.json` and `previous.json` against the last successful deployment log. Verify the chosen release directory exists and its `.verified` file matches the manifest checksum. Before the second successful deployment the original WSGI is also available as a fallback.
+2. For a known good previous release, copy the verified previous manifest to a temporary file beside `active.json` and rename it over `active.json`. For the original release, restore the saved WSGI through the Web tab after checking that the legacy release and environment are intact. Reconcile the selector before attempting further automated deployments.
+3. Reload in the Web tab. Check the four URLs above, the release header (absent on the original WSGI) and error log. Review any leftover ZIP against the failed run before removing it. Preserve the live database and media throughout.
+4. Revert the faulty code through a reviewed PR before resuming releases. If rolling back after a schema change, use the separate database recovery plan below.
+
+## Original migration and cutover checklist
+
 
 This is a separate Django/WSGI release. Leave the old checkout and its 37 local commits intact. A pull into that directory risks removing tracked SQLite files and uploads. Never publish its database history.
 

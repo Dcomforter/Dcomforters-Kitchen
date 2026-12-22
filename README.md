@@ -33,8 +33,8 @@ A fresh database starts empty. Use `python manage.py createsuperuser` and sign i
 
 [Django CI](.github/workflows/ci.yml) runs on pull requests targeting `main` and pushes to `main`. It checks dependencies and Django settings, detects missing migrations, applies migrations to a fresh SQLite database, collects static files and runs the tests on Python 3.8.20.
 
-Each run generates a temporary Django secret key. The workflow has read-only repository access and does not deploy to PythonAnywhere. The deployment check reports the expected HSTS warnings W005 and W021 described in the release checklist.
+Each run generates a temporary Django secret key. Pull requests run checks only. After a push to `main` passes CI, a separate job deploys the tested package to PythonAnywhere. Both jobs have read-only repository permissions. Only the deployment step receives the PythonAnywhere token. The deployment check reports the expected HSTS warnings W005 and W021 described in the release checklist.
 
 ## PythonAnywhere release
 
-Read [the cutover checklist](PYTHONANYWHERE.md) before updating a live installation. Keep database files, uploaded media, generated static files and secrets outside version control.
+Read [the deployment and recovery guide](PYTHONANYWHERE.md) before changing dependencies, models, migrations, settings or the WSGI loader. Keep database files, uploaded media, generated static files and secrets outside version control.

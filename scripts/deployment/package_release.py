@@ -13,7 +13,7 @@ def git(*args):
 
 
 def build(output):
-    changed = git('diff', '--name-only', BASE, 'HEAD', '--', 'requirements.txt',
+    changed = git('diff', '--name-only', '--no-renames', BASE, 'HEAD', '--', 'requirements.txt',
                   ':(glob)**/migrations/**', ':(glob)**/models.py',
                   'secondproject/secondproject/settings.py')
     if changed:
