@@ -45,7 +45,9 @@ jobs:
 
           domain = "dcomforter.pythonanywhere.com"
           app = read(f"webapps/{domain}/")
-          if app.get("domain_name") != domain:
+          # DNS names are case-insensitive, including the account name.
+          if str(app.get("domain_name", "")).lower() != domain:
+              print("Available response fields:", sorted(app))
               raise SystemExit("Unexpected web app response")
           print(f"Verified access to {domain}")
           print("Python version:", app.get("python_version", "unreported"))
