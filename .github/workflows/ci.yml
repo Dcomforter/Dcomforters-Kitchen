@@ -1,0 +1,50 @@
+name: Django CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  django:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install production Python and dependencies
+        run: |
+          python3 -m venv bootstrap
+          bootstrap/bin/python -m pip install uv==0.14.0
+          bootstrap/bin/uv venv --seed --python 3.8.20 env
+          echo "$PWD/env/bin" >> "$GITHUB_PATH"
+          env/bin/python -m pip install -r requirements.txt
+
+      - name: Check dependencies and Django configuration
+        working-directory: secondproject
+        run: |
+          python -m pip check
+          export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
+          echo "DJANGO_SECRET_KEY=$DJANGO_SECRET_KEY" >> "$GITHUB_ENV"
+          python manage.py check
+          python manage.py check --deploy
+
+      - name: Verify model changes and migrate a fresh SQLite database
+        working-directory: secondproject
+        run: |
+          python manage.py makemigrations --check --dry-run
+          python manage.py migrate --noinput
+
+      - name: Collect static files
+        working-directory: secondproject
+        run: python manage.py collectstatic --noinput
+
+      - name: Run Django tests
+        working-directory: secondproject
+        run: python manage.py test --noinput

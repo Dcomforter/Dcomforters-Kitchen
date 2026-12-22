@@ -29,6 +29,12 @@ python manage.py runserver
 
 A fresh database starts empty. Use `python manage.py createsuperuser` and sign in to /admin/ to add dishes, set featured items, and print selected orders. Users printing tickets need staff status and permission to view orders.
 
+## Continuous integration
+
+[Django CI](.github/workflows/ci.yml) runs on pull requests targeting `main` and pushes to `main`. It checks dependencies and Django settings, detects missing migrations, applies migrations to a fresh SQLite database, collects static files and runs the tests on Python 3.8.20.
+
+Each run generates a temporary Django secret key. The workflow has read-only repository access and does not deploy to PythonAnywhere. The deployment check reports the expected HSTS warnings W005 and W021 described in the release checklist.
+
 ## PythonAnywhere release
 
 Read [the cutover checklist](PYTHONANYWHERE.md) before updating a live installation. Keep database files, uploaded media, generated static files and secrets outside version control.
