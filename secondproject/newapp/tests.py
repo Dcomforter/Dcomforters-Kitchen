@@ -167,7 +167,7 @@ class StorefrontTests(TestCase):
 
     def test_public_pages_and_pagination(self):
         self.assertContains(self.client.get('/'), 'Jollof Rice')
-        self.assertContains(self.client.get('/'), '50% off')
+        self.assertContains(self.client.get('/'), '55% off')
         for path in ['/about/', '/reservation/', '/cart/', '/checkout/',
                      '/kitchen/menu_details/1/', '/order_success/']:
             self.assertEqual(self.client.get(path).status_code, 200, path)
