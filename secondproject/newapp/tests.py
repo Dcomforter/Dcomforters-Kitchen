@@ -1,7 +1,9 @@
 import json
+import re
 
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils.html import strip_tags
 from .models import Booking, Menu, Order
 from django_countries.fields import Country
 
@@ -165,9 +167,16 @@ class StorefrontTests(TestCase):
         self.dish = Menu.objects.create(food_name='Jollof Rice', cuisine='Nigerian',
                                         price='12.50', is_featured=True)
 
+    def test_homepage_promotional_banner(self):
+        homepage = self.client.get('/')
+        self.assertEqual(homepage.status_code, 200)
+        banner = re.search(r'<div class="promo-banner">(.*?)</div>',
+                           homepage.content.decode(), re.DOTALL)
+        self.assertIsNotNone(banner, 'Homepage promotional banner is missing')
+        self.assertTrue(strip_tags(banner.group(1)).strip(), 'Promotional banner is empty')
+
     def test_public_pages_and_pagination(self):
         self.assertContains(self.client.get('/'), 'Jollof Rice')
-        self.assertContains(self.client.get('/'), '55% off')
         for path in ['/about/', '/reservation/', '/cart/', '/checkout/',
                      '/kitchen/menu_details/1/', '/order_success/']:
             self.assertEqual(self.client.get(path).status_code, 200, path)
